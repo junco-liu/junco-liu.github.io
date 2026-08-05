@@ -12,4 +12,4 @@
     |[AIMvideo_hand.py](https://github.com/junco-liu/mediapipe/blob/main/AIMvideo_hand.py)|调用AIM摄像头识别手部关键点|
 
 - [AIM_YOLO](https://github.com/junco-liu/AIM_YOLO) - 获取AIM视频流使用YOLO26进行目标检测
-- [DesktopPe_AIM](https://github.com/junco-liu/desktoppet-aim) - 桌面全感知助手AIM
+- [AIM_Agent](https://github.com/junco-liu/aim-agent) - 可调用大语言模型进行控制和对话的AIM智能体

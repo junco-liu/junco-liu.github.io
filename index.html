@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="VEX AIM 视觉运动平台 —— 手势控制、增强现实、人脸与手势识别、目标检测。四项已跑通的实验，每项都有公开仓库。">
+<meta name="description" content="VEX AIM 视觉运动平台 —— 手势控制、增强现实、人脸与手势识别、目标检测、接入大模型的自主智能体。五项已跑通的实验，每项都有公开仓库。">
 <title>AIM · 视觉运动平台</title>
-<link rel="preload" href="models/aim-robot.glb?v=3" as="fetch" crossorigin>
+<!-- 不做 preload：带 crossorigin 的 preload 和 model-viewer 自己的取值模式不匹配，会白下一遍 -->
+<link rel="modulepreload" href="vendor/model-viewer.min.js">
 
 <style>
 :root{
@@ -83,6 +84,15 @@ header .to-repo:hover{color:var(--ink);border-color:var(--ink)}
   transform:scaleX(0);transform-origin:0 50%;
   transition:transform .3s linear, opacity .5s .3s;
 }
+/* 模型在慢网络上要等一会儿 —— 页面正文早就可读了，这里只是别留个空洞 */
+.stage-wait{
+  position:absolute;left:50%;top:50%;translate:-50% -50%;
+  font-family:var(--lat);font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-3);transition:opacity .6s var(--ease);
+}
+.stage-wait span{display:inline-block;animation:ell 1.6s steps(4) infinite;overflow:hidden;vertical-align:bottom;width:1.4em;text-align:left}
+@keyframes ell{from{width:0}to{width:1.4em}}
+.stage.ready .stage-wait{opacity:0;pointer-events:none}
 
 /* ───────── 步骤 ───────── */
 .steps{position:relative;margin-top:-100svh;z-index:1;pointer-events:none}
@@ -238,7 +248,7 @@ footer a:hover{color:var(--ink);border-color:var(--ink)}
 
   <div class="stage" id="stage">
     <model-viewer id="mv"
-      src="models/aim-robot.glb?v=3"
+      data-src="models/aim-robot.glb?v=5"
       alt="VEX AIM 编程机器人的三维模型"
       camera-orbit="0deg 76deg 108%"
       interpolation-decay="260"
@@ -249,6 +259,7 @@ footer a:hover{color:var(--ink);border-color:var(--ink)}
       shadow-intensity="0"
       loading="eager"
       reveal="auto"></model-viewer>
+    <p class="stage-wait" id="wait">载入机器人模型<span aria-hidden="true">…</span></p>
   </div>
 
   <div class="steps" id="steps">
@@ -256,7 +267,7 @@ footer a:hover{color:var(--ink);border-color:var(--ink)}
     <section class="step hero live" data-orbit="0deg 76deg 108%" data-sx="26%" data-sy="6%">
       <div class="copy">
         <h1>AIM 看得见，<br>也动得了</h1>
-        <p>一台带摄像头的可编程机器人。下面四项，是它已经被驱动做到的事 —— 每一项都有公开仓库。</p>
+        <p>一台带摄像头的可编程机器人。下面<span id="countWord">几</span>项，是它已经被驱动做到的事 —— 每一项都有公开仓库。</p>
       </div>
       <a class="scroll-cue" href="#s1">
         <svg viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M6.5 1v19M1.5 15l5 5 5-5"/></svg>
@@ -289,7 +300,13 @@ footer a:hover{color:var(--ink);border-color:var(--ink)}
   </p>
 </footer>
 
-<script type="module" src="vendor/model-viewer.min.js"></script>
+<script type="module">
+  // 解码器必须在任何模型开始加载之前指好，否则 GLTFLoader 直接抛错
+  import { ModelViewerElement } from "./vendor/model-viewer.min.js";
+  ModelViewerElement.meshoptDecoderLocation = "./vendor/meshopt_decoder.js";
+  const mv = document.querySelector("#mv");
+  mv.src = mv.dataset.src;
+</script>
 <script>
 "use strict";
 
@@ -316,10 +333,20 @@ const PROJECTS = [
     lede:"拉取 AIM 的视频流交给 YOLO26，逐帧完成目标检测。",
     meta:[["输入","AIM 视频流"],["模型","YOLO26"],["仓库","AIM_YOLO"]],
     url:"https://github.com/junco-liu/AIM_YOLO",
-    orbit:"-118deg 56deg 116%", sx:"22%", sy:"3%" }
+    orbit:"-118deg 56deg 116%", sx:"22%", sy:"3%" },
+
+  { id:"s5", short:"AIM Agent", title:"不用一步步教，AIM 自己拿主意",
+    lede:"接上大模型之后，AIM 不再只是被摆弄：说一句「看到球了吗，过去拿球」，它自己听、自己看、自己决定怎么动。",
+    meta:[["输入","语音 + 摄像头画面"],["模型","通义千问 + 实时语音"],["仓库","aim-agent"]],
+    url:"https://github.com/junco-liu/aim-agent",
+    orbit:"204deg 74deg 98%", sx:"-26%", sy:"-1%" }
 ];
 
 const $ = (s) => document.querySelector(s);
+
+/* 首屏文案里的项目数量跟着 PROJECTS.length 走，加通道时不会再漏改 */
+const CN_NUM = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+$("#countWord").textContent = CN_NUM[PROJECTS.length] || String(PROJECTS.length);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const narrow = () => matchMedia("(max-width: 900px)").matches;
 
@@ -404,9 +431,13 @@ mv.addEventListener("progress", (e) => {
   bar.style.transform = "scaleX(" + p.toFixed(3) + ")";
   if (p >= 1) { bar.style.opacity = "0"; }
 });
+mv.addEventListener("load", () => {
+  stage.classList.add("ready");
+  bar.style.opacity = "0";
+});
 mv.addEventListener("error", () => {
   bar.style.opacity = "0";
-  stage.innerHTML = '<p class="label" style="max-width:22ch;text-align:center">三维模型未能载入 —— 请确认 models/aim-robot.glb 已随站点一起发布。</p>';
+  $("#wait").textContent = "三维模型未能载入";
 });
 </script>
 </body>
