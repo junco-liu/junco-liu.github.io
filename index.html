@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="VEX AIM 视觉运动平台 —— 手势控制、增强现实、人脸与手势识别、目标检测。四项已跑通的实验，每项都有公开仓库。">
+<title>AIM · 视觉运动平台</title>
+<link rel="preload" href="models/aim-robot.glb?v=3" as="fetch" crossorigin>
+
+<style>
+:root{
+  --paper:#F4F4F1;
+  --paper-lift:#FBFBF9;
+  --ink:#14150F;
+  --ink-2:#5C5E54;
+  --ink-3:#9A9C90;
+  --rule:#DFDFD8;
+  --accent:#0E6B6B;
+
+  --han:"PingFang SC","Microsoft YaHei","Noto Sans SC","Hiragino Sans GB",sans-serif;
+  --lat:-apple-system,"Segoe UI Variable Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Consolas,"Liberation Mono",monospace;
+
+  --gut:clamp(20px,5vw,88px);
+  --ease:cubic-bezier(.66,0,.24,1);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  background:var(--paper);color:var(--ink);
+  font-family:var(--han);font-size:16px;line-height:1.75;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  overflow-x:hidden;
+}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:2px}
+
+/* 拉丁小标：真实的字距，不是缩小的正文 */
+.lat{font-family:var(--lat);font-feature-settings:"tnum" 1}
+.label{
+  font-family:var(--lat);font-size:11px;font-weight:600;
+  letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);
+}
+
+/* ───────── 顶栏 ───────── */
+header{
+  position:fixed;top:0;left:0;right:0;z-index:40;
+  display:flex;align-items:center;gap:18px;
+  padding:22px var(--gut);
+  transition:background .4s var(--ease), box-shadow .4s var(--ease);
+}
+header.settled{background:rgba(244,244,241,.78);backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 1px 0 var(--rule)}
+.mark{font-family:var(--lat);font-weight:600;font-size:19px;letter-spacing:.02em}
+.mark span{color:var(--ink-3);font-weight:400;margin-left:11px;letter-spacing:.01em;font-size:13px}
+header .to-repo{margin-left:auto;font-size:13.5px;color:var(--ink-2);border-bottom:1px solid var(--rule);padding-bottom:2px;transition:color .2s,border-color .2s}
+header .to-repo:hover{color:var(--ink);border-color:var(--ink)}
+
+/* ───────── 舞台 ───────── */
+.showcase{position:relative}
+.stage{
+  position:sticky;top:0;height:100svh;z-index:0;
+  display:flex;align-items:center;justify-content:center;
+  transform:translate3d(var(--sx,0),var(--sy,0),0);
+  transition:transform 1.05s var(--ease);
+  will-change:transform;
+}
+.stage model-viewer{
+  width:min(56vw,700px);height:78svh;
+  background:transparent;--progress-bar-color:transparent;
+}
+/* 机器人脚下的软阴影，让它落在纸面上而不是飘着 */
+.stage::after{
+  content:"";position:absolute;left:50%;bottom:12svh;translate:-50% 0;
+  width:min(34vw,380px);height:34px;border-radius:50%;
+  background:radial-gradient(closest-side, rgba(20,21,15,.16), transparent 72%);
+  filter:blur(6px);
+  transition:opacity 1.05s var(--ease);
+}
+
+.loadbar{
+  position:fixed;top:0;left:0;height:2px;width:100%;background:var(--ink);z-index:60;
+  transform:scaleX(0);transform-origin:0 50%;
+  transition:transform .3s linear, opacity .5s .3s;
+}
+
+/* ───────── 步骤 ───────── */
+.steps{position:relative;margin-top:-100svh;z-index:1;pointer-events:none}
+.step{
+  min-height:100svh;display:grid;grid-template-columns:1fr 1fr;
+  align-items:center;gap:var(--gut);padding:0 var(--gut);
+}
+/* 中文排版下 ch 会按容器字号算，套不住里面的大字 —— 一律用 em / vw */
+.step .copy{pointer-events:auto;max-width:min(480px,40vw)}
+.step:nth-of-type(odd)  .copy{grid-column:1}
+.step:nth-of-type(even) .copy{grid-column:2}
+
+/* 首屏 */
+.step.hero{grid-template-columns:1fr;align-content:start;padding-top:min(21svh,190px)}
+.step.hero .copy{grid-column:1;max-width:min(660px,46vw);justify-self:start}
+.step.hero h1{
+  font-size:clamp(2.6rem,7.4vw,5.6rem);font-weight:600;line-height:1.02;
+  letter-spacing:-.035em;text-wrap:balance;max-width:none;
+}
+.step.hero p{
+  font-size:clamp(1rem,1.55vw,1.2rem);color:var(--ink-2);
+  margin-top:28px;max-width:24em;line-height:1.8;
+}
+.scroll-cue{
+  position:absolute;left:var(--gut);bottom:6svh;display:flex;align-items:center;gap:11px;
+  pointer-events:auto;color:var(--ink-3);
+}
+.scroll-cue svg{width:13px;height:22px}
+.scroll-cue svg path{animation:nudge 2.6s var(--ease) infinite}
+@keyframes nudge{0%,62%,100%{transform:translateY(0);opacity:.55}78%{transform:translateY(5px);opacity:1}}
+
+/* 项目 */
+.step h2{
+  font-size:clamp(1.85rem,3.5vw,2.9rem);font-weight:600;line-height:1.16;
+  letter-spacing:-.028em;text-wrap:balance;
+}
+.step .lede{font-size:clamp(1rem,1.35vw,1.1rem);color:var(--ink-2);margin-top:20px;line-height:1.85;max-width:24em}
+.step dl{margin-top:34px;border-top:1px solid var(--rule)}
+.step dl > div{display:grid;grid-template-columns:5.5em 1fr;gap:18px;padding:11px 0;border-bottom:1px solid var(--rule)}
+.step dt{font-family:var(--lat);font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);padding-top:5px}
+.step dd{font-size:14.5px;color:var(--ink)}
+.step .repo{
+  display:inline-flex;align-items:center;gap:9px;margin-top:32px;
+  font-size:14.5px;color:var(--ink);
+  border-bottom:1px solid var(--ink);padding-bottom:3px;
+  transition:gap .25s var(--ease), color .2s;
+}
+.step .repo:hover{gap:15px;color:var(--accent);border-color:var(--accent)}
+.step .repo svg{width:13px;height:13px}
+
+/* 进入时的一次抬升 —— 全页唯一的入场动效 */
+.copy > *{opacity:0;transform:translateY(14px);transition:opacity .85s var(--ease),transform .85s var(--ease)}
+.step.live .copy > *{opacity:1;transform:none}
+.step.live .copy > :nth-child(2){transition-delay:.07s}
+.step.live .copy > :nth-child(3){transition-delay:.13s}
+.step.live .copy > :nth-child(4){transition-delay:.19s}
+
+/* ───────── 侧边索引 ───────── */
+.index{
+  position:fixed;right:var(--gut);top:50%;translate:0 -50%;z-index:30;
+  display:flex;flex-direction:column;gap:2px;pointer-events:auto;
+  opacity:0;transition:opacity .5s var(--ease);
+}
+.index.on{opacity:1}
+.index a{
+  display:flex;align-items:center;justify-content:flex-end;gap:12px;
+  padding:7px 0;font-family:var(--lat);font-size:11.5px;letter-spacing:.06em;
+  color:var(--ink-3);transition:color .3s var(--ease);
+}
+.index a i{
+  display:block;width:34px;height:1px;background:currentColor;
+  transform:scaleX(.47);transform-origin:100% 50%;
+  transition:transform .45s var(--ease);
+}
+.index a:hover{color:var(--ink-2)}
+.index a[aria-current="true"]{color:var(--ink)}
+.index a[aria-current="true"] i{transform:scaleX(1)}
+
+/* ───────── 探针表 ───────── */
+.probes{padding:min(16svh,150px) var(--gut) 0;position:relative;z-index:2;background:var(--paper)}
+.probes h2{font-size:clamp(1.5rem,2.6vw,2.1rem);font-weight:600;letter-spacing:-.02em}
+.probes > p{color:var(--ink-2);margin-top:14px;max-width:52ch;font-size:15px}
+table{width:100%;border-collapse:collapse;margin-top:44px}
+th{
+  font-family:var(--lat);font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--ink-3);text-align:left;padding:0 20px 14px 0;border-bottom:1px solid var(--ink);
+}
+td{padding:20px 20px 20px 0;border-bottom:1px solid var(--rule);vertical-align:baseline;font-size:15px}
+td:first-child{width:15.5em}
+td a{font-family:var(--lat);font-size:14px;border-bottom:1px solid var(--rule);padding-bottom:2px;transition:border-color .2s,color .2s}
+td a:hover{color:var(--accent);border-color:var(--accent)}
+td:last-child{color:var(--ink-2)}
+tr:last-child td{border-bottom:0}
+
+/* ───────── 页脚 ───────── */
+footer{
+  margin-top:min(15svh,140px);padding:44px var(--gut) 56px;
+  border-top:1px solid var(--rule);position:relative;z-index:2;background:var(--paper);
+  display:flex;flex-wrap:wrap;gap:20px 56px;align-items:baseline;
+}
+footer p{font-size:13px;color:var(--ink-3);max-width:56ch;line-height:1.85}
+footer a{color:var(--ink-2);border-bottom:1px solid var(--rule)}
+footer a:hover{color:var(--ink);border-color:var(--ink)}
+
+/* ───────── 窄屏：模型在上，文字在下 ───────── */
+@media (max-width:900px){
+  .index{display:none}
+  .stage{height:46svh;align-items:center}
+  .stage model-viewer{width:88vw;height:44svh}
+  .stage::after{bottom:4svh;width:52vw}
+  .steps{margin-top:-46svh}
+  .step{grid-template-columns:1fr;min-height:100svh;align-content:end;padding-bottom:9svh;gap:0}
+  .step .copy,.step:nth-of-type(even) .copy{grid-column:1;max-width:none}
+  .step.hero{align-content:end;padding-top:0;padding-bottom:12svh}
+  .step.hero .copy{max-width:none}
+  .scroll-cue{display:none}
+  .step dl > div{grid-template-columns:5em 1fr;gap:14px}
+  td:first-child{width:auto}
+  table,tbody,tr,td,th{display:block}
+  thead{display:none}
+  tr{border-bottom:1px solid var(--rule);padding:18px 0}
+  tr:last-child{border-bottom:0}
+  td{border:0;padding:0}
+  td:first-child{margin-bottom:7px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::after{animation:none!important;transition:none!important}
+  .copy > *{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<!--
+  THESIS: 一台机器人，一路看下来 —— 硬件本体是全页唯一的持久对象，滚动时它转身走向下一项能力。拒绝"四张同尺寸功能卡片"式的能力罗列。
+  OWN-WORLD: 纸白 #F4F4F1 底，近黑 #14150F 字，深绿 #1F5E3D 单一强调色；发丝级细线与大留白，唯一的色彩来自机器人本体。中文大字 600 重、负字距；拉丁小标全大写宽字距。
+  STORY: 访客先认识这台机器人，再一屏一项看它被驱动做到的事，每项都能点进公开仓库。
+  FIRST VIEWPORT: 左上角一行大字主张，右下方机器人 3D 本体居中偏下，左下滚动提示；无按钮、无卡片。
+  FORM: 硬件主导 + 滚动驱动的 3D 本体跟随，由用户直接指定（覆盖掷点与此前选定的示波器方向）。
+  FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
+-->
+<div class="loadbar" id="loadbar"></div>
+
+<header id="hdr">
+  <a class="mark lat" href="#top">AIM<span>VEX AIM · 视觉运动平台</span></a>
+  <a class="to-repo" href="https://github.com/junco-liu">GitHub</a>
+</header>
+
+<nav class="index" id="index" aria-label="项目索引"></nav>
+
+<div class="showcase" id="top">
+
+  <div class="stage" id="stage">
+    <model-viewer id="mv"
+      src="models/aim-robot.glb?v=3"
+      alt="VEX AIM 编程机器人的三维模型"
+      camera-orbit="0deg 76deg 108%"
+      interpolation-decay="260"
+      camera-controls disable-zoom disable-pan
+      touch-action="pan-y"
+      environment-image="neutral"
+      exposure="1.05"
+      shadow-intensity="0"
+      loading="eager"
+      reveal="auto"></model-viewer>
+  </div>
+
+  <div class="steps" id="steps">
+
+    <section class="step hero live" data-orbit="0deg 76deg 108%" data-sx="26%" data-sy="6%">
+      <div class="copy">
+        <h1>AIM 看得见，<br>也动得了</h1>
+        <p>一台带摄像头的可编程机器人。下面四项，是它已经被驱动做到的事 —— 每一项都有公开仓库。</p>
+      </div>
+      <a class="scroll-cue" href="#s1">
+        <svg viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M6.5 1v19M1.5 15l5 5 5-5"/></svg>
+        <span class="label">向下</span>
+      </a>
+    </section>
+
+  </div>
+</div>
+
+<section class="probes" id="probes">
+  <h2>CH3 挂了四支探针</h2>
+  <p>MediaPipe 那一路分成四个脚本，分别接电脑摄像头和 AIM 板载摄像头。</p>
+  <table>
+    <thead><tr><th>脚本</th><th>效果</th></tr></thead>
+    <tbody>
+      <tr><td><a href="https://github.com/junco-liu/mediapipe/blob/main/AIMemoji_face.py">AIMemoji_face.py</a></td><td>调用电脑摄像头进行人脸识别，AIM 同步显示表情</td></tr>
+      <tr><td><a href="https://github.com/junco-liu/mediapipe/blob/main/AIMvideo_face.py">AIMvideo_face.py</a></td><td>使用 AIM 摄像头人脸识别，AIM 同步显示表情</td></tr>
+      <tr><td><a href="https://github.com/junco-liu/mediapipe/blob/main/AIMvideo_gesture.py">AIMvideo_gesture.py</a></td><td>调用 AIM 摄像头识别手势</td></tr>
+      <tr><td><a href="https://github.com/junco-liu/mediapipe/blob/main/AIMvideo_hand.py">AIMvideo_hand.py</a></td><td>调用 AIM 摄像头识别手部关键点</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>
+  <p>
+    页面上的三维模型是 AIM 本体。项目仓库均在
+    <a href="https://github.com/junco-liu">github.com/junco-liu</a>，
+    由 GitHub Pages 直接托管，无构建步骤。
+  </p>
+</footer>
+
+<script type="module" src="vendor/model-viewer.min.js"></script>
+<script>
+"use strict";
+
+const PROJECTS = [
+  { id:"s1", short:"AirHand", title:"一只手，指挥一队机器人",
+    lede:"摄像头读手，手直接指挥队形 —— 一只手同时驱动多台 AIM 的运动。",
+    meta:[["输入","手势"],["输出","多机协同运动"],["仓库","airhand-aim"]],
+    url:"https://github.com/junco-liu/airhand-aim",
+    orbit:"-42deg 68deg 94%", sx:"-26%", sy:"2%" },
+
+  { id:"s2", short:"3D Demo", title:"把虚拟层叠回真实画面",
+    lede:"增强现实展示：让 AIM 在现实场景里被看见、被标注。",
+    meta:[["输入","实时画面与位姿"],["输出","叠加层"],["仓库","AIM_3Ddemo"]],
+    url:"https://github.com/junco-liu/AIM_3Ddemo",
+    orbit:"148deg 62deg 104%", sx:"24%", sy:"0%" },
+
+  { id:"s3", short:"MediaPipe", title:"认脸、认手势，当场同步表情",
+    lede:"MediaPipe 接上 AIM 的视频流：认脸、认手势、抓手部关键点，AIM 当场把表情同步出来。",
+    meta:[["输入","人脸与手部关键点"],["输出","AIM 表情与动作"],["仓库","mediapipe"]],
+    url:"https://github.com/junco-liu/mediapipe",
+    orbit:"14deg 88deg 80%", sx:"-26%", sy:"-2%" },
+
+  { id:"s4", short:"YOLO", title:"逐帧把画面里的东西框出来",
+    lede:"拉取 AIM 的视频流交给 YOLO26，逐帧完成目标检测。",
+    meta:[["输入","AIM 视频流"],["模型","YOLO26"],["仓库","AIM_YOLO"]],
+    url:"https://github.com/junco-liu/AIM_YOLO",
+    orbit:"-118deg 56deg 116%", sx:"22%", sy:"3%" }
+];
+
+const $ = (s) => document.querySelector(s);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const narrow = () => matchMedia("(max-width: 900px)").matches;
+
+const ARROW = '<svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><path d="M4 2h7v7"/><path d="M11 2 2 11"/></svg>';
+
+/* ── 生成项目段落 ── */
+const steps = $("#steps");
+for (const p of PROJECTS) {
+  const s = document.createElement("section");
+  s.className = "step"; s.id = p.id;
+  s.dataset.orbit = p.orbit; s.dataset.sx = p.sx; s.dataset.sy = p.sy;
+  s.innerHTML =
+    '<div class="copy">' +
+      "<h2>" + p.title + "</h2>" +
+      '<p class="lede">' + p.lede + "</p>" +
+      "<dl>" + p.meta.map(([k, v]) =>
+        "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>").join("") + "</dl>" +
+      '<a class="repo" href="' + p.url + '">打开仓库' + ARROW + "</a>" +
+    "</div>";
+  steps.appendChild(s);
+}
+
+/* ── 侧边索引 ── */
+const idx = $("#index");
+[{ id:"top", short:"AIM" }].concat(PROJECTS).forEach((p) => {
+  const a = document.createElement("a");
+  a.href = "#" + p.id; a.dataset.for = p.id;
+  a.innerHTML = "<span>" + p.short + "</span><i></i>";
+  idx.appendChild(a);
+});
+
+/* ── 滚动驱动：机器人换姿、平移，文案抬升 ── */
+const stage = $("#stage"), mv = $("#mv"), hdr = $("#hdr");
+const all = [...document.querySelectorAll(".step")];
+let current = null;
+
+function activate(step) {
+  if (step === current) return;
+  current = step;
+
+  const id = step.id || "top";
+  idx.querySelectorAll("a").forEach((a) =>
+    a.setAttribute("aria-current", a.dataset.for === id));
+
+  if (mv) mv.setAttribute("camera-orbit", step.dataset.orbit);
+  if (!narrow()) {
+    stage.style.setProperty("--sx", step.dataset.sx);
+    stage.style.setProperty("--sy", step.dataset.sy);
+  }
+}
+
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    e.target.classList.add("live");
+    activate(e.target);
+  }
+}, { threshold: 0, rootMargin: "-45% 0px -45% 0px" });
+all.forEach((s) => io.observe(s));
+
+addEventListener("resize", () => {
+  if (narrow()) { stage.style.removeProperty("--sx"); stage.style.removeProperty("--sy"); }
+  else if (current) {
+    stage.style.setProperty("--sx", current.dataset.sx);
+    stage.style.setProperty("--sy", current.dataset.sy);
+  }
+}, { passive: true });
+
+/* 顶栏落地 + 索引出现 */
+const sentinel = () => {
+  const y = scrollY;
+  hdr.classList.toggle("settled", y > 40);
+  idx.classList.toggle("on", y > innerHeight * .6);
+};
+addEventListener("scroll", sentinel, { passive: true });
+sentinel();
+
+/* ── 加载进度 ── */
+const bar = $("#loadbar");
+mv.addEventListener("progress", (e) => {
+  const p = e.detail.totalProgress;
+  bar.style.transform = "scaleX(" + p.toFixed(3) + ")";
+  if (p >= 1) { bar.style.opacity = "0"; }
+});
+mv.addEventListener("error", () => {
+  bar.style.opacity = "0";
+  stage.innerHTML = '<p class="label" style="max-width:22ch;text-align:center">三维模型未能载入 —— 请确认 models/aim-robot.glb 已随站点一起发布。</p>';
+});
+</script>
+</body>
+</html>
